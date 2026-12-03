@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coloring Book Page Builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"></script>
+<style>
+:root{
+  --bg:#f4f2ee; --panel:#fff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e3e0da;
+  --accent:#1F2A44; --gold:#F2B705; --ok:#2f7d4f; --warn:#b26b00; --bad:#b3261e;
+  --r:10px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.45 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px}
+button:hover{border-color:#c9c4ba}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.primary:disabled{opacity:.45;cursor:default}
+button.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+input[type=text],input[type=password],input[type=number],select,textarea{
+  width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff}
+textarea{resize:vertical;min-height:70px}
+label.f{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:12px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.hidden{display:none!important}
+
+/* top bar */
+header{height:52px;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--accent);color:#fff}
+header h1{font:700 15px Poppins,sans-serif;margin:0;letter-spacing:.02em}
+header .sp{flex:1}
+header select{width:auto;background:#2b3858;color:#fff;border-color:#3a476a}
+header button{background:transparent;color:#fff;border-color:#3a476a}
+header .tab{border-radius:0;border:0;border-bottom:2px solid transparent;padding:14px 8px}
+header .tab.on{border-bottom-color:var(--gold)}
+
+/* layout */
+main{display:grid;grid-template-columns:270px minmax(380px,1fr) minmax(360px,1fr);height:calc(100% - 52px)}
+aside,#editor,#previewPane{overflow:auto}
+aside{background:var(--panel);border-right:1px solid var(--line)}
+#editor{padding:18px 22px 60px;border-right:1px solid var(--line);background:#fbfaf8}
+#previewPane{padding:18px;display:flex;flex-direction:column;align-items:center}
+
+/* page list */
+.listtools{padding:10px;border-bottom:1px solid var(--line);display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:0;background:#fff;z-index:2}
+.listtools select{flex:1}
+.nextup{padding:8px 12px;font-size:12px;background:#fff8e1;border-bottom:1px solid var(--line)}
+.nextup a{color:var(--accent);font-weight:600;cursor:pointer}
+.pi{display:flex;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid #f0ede7;cursor:pointer}
+.pi:hover{background:#f7f5f1}
+.pi.on{background:#eef1f8}
+.pi .n{font:600 12px Inter;color:var(--muted);width:22px;text-align:right}
+.pi .t{flex:1;min-width:0}
+.pi .t b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pi .t small{color:var(--muted)}
+.dots{display:flex;gap:2px}
+.dots i{width:6px;height:6px;border-radius:50%;background:#ddd8cf}
+.dots i.y{background:var(--ok)}
+.badge{font-size:10px;font-weight:600;padding:2px 6px;border-radius:20px;text-transform:uppercase;letter-spacing:.04em}
+.b-draft{background:#eee;color:#555}.b-reviewed{background:#fff1cc;color:#8a5a00}.b-approved{background:#dff3e6;color:var(--ok)}
+.dirty{color:var(--warn);font-weight:700}
+
+/* editor */
+.ehead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.ehead h2{font:700 18px Poppins,sans-serif;margin:0;flex:1}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:4px 16px 16px;margin-top:14px}
+.card h3{font:600 13px Inter;margin:12px 0 0;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}
+.card.np{background:#fdfcf9;border-style:dashed}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.checks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.checks label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:20px;padding:4px 10px;background:#fff;font-size:13px}
+.checks label.locked{opacity:.55}
+.hits{margin-top:10px;padding:10px;border-radius:8px;background:#fdecea;color:var(--bad);font-size:13px}
+.hits.okk{background:#e8f5ec;color:var(--ok)}
+.chip{display:inline-block;background:#fff;border:1px solid #f3b8b3;border-radius:20px;padding:1px 8px;margin:2px}
+.fact{display:flex;gap:8px;align-items:center;margin-top:6px}
+.fact input[type=text]{flex:1}
+.fact .src{flex:.8}
+.mini{font-size:12px;color:var(--muted)}
+.stat{display:flex;gap:6px;margin-top:6px}
+.artrow{display:flex;gap:14px;align-items:flex-start;margin-top:10px}
+.artthumb{width:150px;height:112px;border:1px solid var(--line);border-radius:8px;background:#fff center/contain no-repeat;flex:none;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px}
+.drop{border:2px dashed var(--line);border-radius:8px;padding:12px;text-align:center;color:var(--muted);cursor:pointer}
+.drop.over{border-color:var(--accent);color:var(--accent)}
+.savebar{position:sticky;bottom:-60px;margin:16px -22px -60px;padding:12px 22px;background:#fffffff2;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center}
+.savebar .msg{flex:1;color:var(--muted);font-size:13px}
+
+/* preview */
+.pvtools{display:flex;gap:8px;align-items:center;margin-bottom:10px;font-size:12px;color:var(--muted)}
+.sheetwrap{position:relative}
+.sheet{width:612px;height:792px;background:#fff;box-shadow:0 2px 14px #0002;position:relative;transform-origin:top left;font-family:Poppins,sans-serif;color:#000;overflow:hidden}
+.sheet .safe{position:absolute;left:60px;right:60px;top:40px;bottom:40px;border:1px dashed #6aa0ff;pointer-events:none}
+.sheet.nosafe .safe{display:none}
+.pg{position:absolute;left:60px;right:60px;top:40px;bottom:46px;display:flex;flex-direction:column;align-items:center}
+.pill{border:1.4px solid #000;border-radius:12px;padding:1px 14px;font:500 11px Poppins;margin-top:6px;white-space:nowrap}
+.otitle{font:700 40px/1.05 Poppins;color:#fff;-webkit-text-stroke:1.4px #000;text-align:center;margin:10px 0 6px;letter-spacing:.01em}
+.lead{font:500 14px Poppins;margin-top:8px}
+.ptext{font:400 13px/1.38 Poppins;text-align:center;margin:4px 4px 8px;white-space:pre-wrap}
+.abox{flex:1;min-height:60px;width:100%;border:2.2px solid #000;border-radius:16px;display:flex;align-items:center;justify-content:center;overflow:hidden;margin:4px 0}
+.abox.noframe{border:0}
+.abox img{max-width:100%;max-height:100%;object-fit:contain}
+.abox .ph{color:#aaa;font:400 12px Inter}
+.wl{display:flex;width:100%;gap:8px;align-items:flex-end;font:500 12px Poppins;margin:10px 0 0;padding:0 20px}
+.wl span.l{flex:1;border-bottom:1.4px dotted #000;height:14px}
+.score{width:100%;border:2.6px solid #000;border-radius:12px;display:flex;margin-top:24px;flex:none;position:relative;height:98px}
+.score>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:6px 20px}
+.score>div+div{border-left:2px solid #000}
+.score .lab{font:500 11px Poppins}
+.score .num{border:1.6px solid #000;border-radius:8px;width:104px;text-align:center;font:700 36px/44px Poppins;color:#fff;-webkit-text-stroke:1.3px #000}
+.score .tm{width:100%;border-bottom:1px dotted #000;height:8px}
+.score .final{position:absolute;top:-18px;left:0;right:0;text-align:center;font:700 10px Poppins}
+.foot{position:absolute;bottom:22px;left:0;right:0;text-align:center;font:400 9px Poppins}
+.capt{font:400 9px/1.5 Poppins;text-align:center;margin-top:auto;white-space:pre-wrap}
+.statcard{width:100%;flex:1;min-height:0;border:3px solid #000;border-radius:22px;padding:10px;margin:6px 0 8px}
+.statcard .in{border:1.6px solid #000;border-radius:14px;height:100%;padding:14px 24px;display:flex;flex-direction:column}
+.statrow{display:flex;justify-content:space-between;border-bottom:.6px solid #000;font:400 12px Poppins;padding:3px 0}
+.statrow b{font:700 13px Poppins}
+.tbl{width:100%;border-collapse:collapse;font:400 10px Poppins;margin-top:8px}
+.tbl th{font:700 9px Poppins;text-align:left;padding:4px}
+.tbl td{border-top:.7px solid #000;padding:7px 4px;height:32px}
+.tbl td.o span{display:block;border-bottom:1px dotted #000;height:12px;margin-right:12px}
+.boxes{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px;width:100%;margin-top:24px}
+.boxes div{border:1.8px solid #000;border-radius:14px;height:170px}
+mark{background:#ffb4ab;color:#000}
+.blank-note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#bbb;font:500 13px Inter}
+
+/* overlays */
+.overlay{position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;z-index:50}
+.modal{background:#fff;border-radius:14px;padding:24px;width:min(560px,94vw);max-height:90vh;overflow:auto;box-shadow:0 10px 40px #0004}
+.modal h2{font:700 20px Poppins;margin:0 0 6px}
+.modal p{color:var(--muted);margin:6px 0}
+.modal .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+.err{color:var(--bad);font-size:13px;margin-top:8px}
+.diff{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.diff pre{background:#f6f6f6;border-radius:8px;padding:8px;font-size:11px;max-height:300px;overflow:auto;white-space:pre-wrap}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1d1d1f;color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;z-index:60}
+
+/* progress view */
+#progress{grid-column:1/-1;overflow:auto;padding:24px 32px}
+#progress h2{font:700 22px Poppins;margin:0}
+.bar{height:10px;background:#e7e3dc;border-radius:10px;overflow:hidden;margin:12px 0 4px;max-width:520px}
+.bar i{display:block;height:100%;background:var(--ok)}
+.ptable{border-collapse:collapse;width:100%;max-width:1100px;background:#fff;border-radius:var(--r);overflow:hidden;margin-top:16px}
+.ptable th,.ptable td{text-align:left;padding:8px 12px;border-bottom:1px solid #f0ede7;font-size:13px}
+.ptable th{background:#faf8f4;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.ptable tr:hover td{background:#f7f5f1;cursor:pointer}
+
+/* print: all pages, with blank backs */
+#printArea{display:none}
+@media print{
+  @page{size:8.5in 11in;margin:0}
+  body{background:#fff}
+  header,main,.overlay,.toast{display:none!important}
+  #printArea{display:block}
+  #printArea .sheet{box-shadow:none;transform:none!important;width:8.5in;height:11in;page-break-after:always;break-after:page}
+  #printArea .sheet .safe{display:none}
+  #printArea mark{background:none}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Page Builder</h1>
+  <select id="bookSel" title="Book"></select>
+  <button class="tab on" data-view="edit">Pages</button>
+  <button class="tab" data-view="progress">Progress</button>
+  <span class="sp"></span>
+  <span id="who" style="font-size:12px;opacity:.8"></span>
+  <button id="signOut">Sign out</button>
+</header>
+
+<main id="mainEdit">
+  <aside>
+    <div class="listtools">
+      <select id="filter"><option value="">All pages</option><option>draft</option><option>reviewed</option><option>approved</option></select>
+      <button id="newPage" title="New page">+ New</button>
+    </div>
+    <div class="nextup" id="nextUp"></div>
+    <div id="pageList"></div>
+  </aside>
+  <section id="editor"><p class="mini">Loading…</p></section>
+  <section id="previewPane">
+    <div class="pvtools">
+      <label><input type="checkbox" id="showSafe" checked> Safe area</label>
+      <span>·</span><span>8.5 × 11 in · black line art</span>
+      <span>·</span><button class="ghost" id="printBtn" title="Print every page to PDF, with blank backs">Print book to PDF</button>
+    </div>
+    <div class="sheetwrap" id="sheetWrap"></div>
+  </section>
+</main>
+<main id="mainProgress" class="hidden"><section id="progress"></section></main>
+
+<div id="printArea"></div>
+
+<!-- sign-in -->
+<div class="overlay hidden" id="signin">
+  <div class="modal">
+    <h2>Sign in to your book repo</h2>
+    <p>This app reads and saves the page files in your <b>private</b> GitHub repo. Your token stays in this browser and is only sent to api.github.com.</p>
+    <label class="f">GitHub username</label><input type="text" id="siOwner" autocomplete="username">
+    <label class="f">Content repo</label><input type="text" id="siRepo" value="coloring-books">
+    <label class="f">Fine-grained access token</label><input type="password" id="siToken" autocomplete="current-password" placeholder="github_pat_…">
+    <p class="mini">Token needs access to that one repo only, with Contents: Read and write.</p>
+    <div class="err" id="siErr"></div>
+    <div class="acts"><button class="primary" id="siGo">Sign in</button></div>
+  </div>
+</div>
+
+<!-- conflict -->
+<div class="overlay hidden" id="conflict">
+  <div class="modal" style="width:min(900px,96vw)">
+    <h2>This page changed somewhere else</h2>
+    <p>Someone (or another device) saved this page after you opened it. Choose which version to keep.</p>
+    <div class="diff"><div><b>Yours</b><pre id="cfMine"></pre></div><div><b>On GitHub now</b><pre id="cfTheirs"></pre></div></div>
+    <div class="acts"><button id="cfTheirsBtn">Use the GitHub version</button><button class="primary" id="cfMineBtn">Keep mine and save</button></div>
+  </div>
+</div>
+
+<!-- new page -->
+<div class="overlay hidden" id="newDlg">
+  <div class="modal">
+    <h2>New page</h2>
+    <label class="f">Template</label>
+    <select id="npTpl"><option>art-fact</option><option>text-only</option><option>game</option><option>stat-card</option><option>table</option><option>write-in</option><option>title</option></select>
+    <label class="f">Heading</label><input type="text" id="npHead" placeholder="e.g. THE KICKER">
+    <label class="f">Section</label><input type="text" id="npSec" placeholder="e.g. The Stars">
+    <div class="acts"><button id="npCancel">Cancel</button><button class="primary" id="npGo">Create</button></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================ storage & API ============================ */
+const LS = {
+  get(k){ try{ return localStorage.getItem(k) }catch(e){ return null } },
+  set(k,v){ try{ localStorage.setItem(k,v) }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k) }catch(e){} }
+};
+let cfg = { owner: LS.get("cb.owner")||"", repo: LS.get("cb.repo")||"coloring-books", token: LS.get("cb.token")||"" };
+
+async function gh(path, opts={}){
+  const base = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}`;
+  const url = path.startsWith("http") ? path : (path ? `${base}/${path}` : base);
+  const headers = Object.assign({ "Authorization": `Bearer ${cfg.token}`, "X-GitHub-Api-Version": "2022-11-28",
+    "Accept": "application/vnd.github+json" }, opts.headers||{});
+  const r = await fetch(url, Object.assign({}, opts, { headers, cache: "no-store" }));
+  if(!r.ok){ const e = new Error(`${r.status} ${r.statusText}`); e.status = r.status; try{ e.body = await r.json() }catch(_){} throw e; }
+  return r;
+}
+const enc = s => encodeURIComponent(s).replace(/%2F/g,"/");
+async function listDir(p){ return (await gh(`contents/${enc(p)}`)).json(); }
+async function getText(p){
+  const r = await gh(`contents/${enc(p)}`, { headers:{ Accept:"application/vnd.github.raw" } });
+  return r.text();
+}
+async function getMeta(p){ return (await gh(`contents/${enc(p)}`)).json(); }
+async function getBlobUrl(p){
+  const r = await gh(`contents/${enc(p)}`, { headers:{ Accept:"application/vnd.github.raw" } });
+  return URL.createObjectURL(await r.blob());
+}
+function b64utf8(s){ return btoa(unescape(encodeURIComponent(s))); }
+async function putFile(p, contentB64, message, sha){
+  const body = { message, content: contentB64, branch: undefined };
+  if(sha) body.sha = sha;
+  const r = await gh(`contents/${enc(p)}`, { method:"PUT", body: JSON.stringify(body), headers:{ "Content-Type":"application/json" } });
+  return (await r.json()).content.sha;
+}
+
+/* ============================ page model ============================ */
+const YOPT = { schema: jsyaml.JSON_SCHEMA };
+const CHECKS = ["words","art","facts","blanks","clean"];
+const SECTIONS_P = ["Heading","Text","Write-ins","Caption"];
+const SECTIONS_N = ["Art preview","Art prompt","Facts & sources","Notes"];
+
+function parsePage(text){
+  const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  if(!m) throw new Error("No front matter");
+  const meta = jsyaml.load(m[1], YOPT) || {};
+  const sec = {}; let cur = null, extra = [];
+  for(const line of m[2].split("\n")){
+    if(/^# (NOT )?PRINTED\s*$/.test(line)){ cur = null; continue; }
+    const h = line.match(/^## (.+?)\s*$/);
+    if(h){ cur = h[1]; sec[cur] = []; if(!SECTIONS_P.includes(cur) && !SECTIONS_N.includes(cur)) extra.push(cur); continue; }
+    if(cur) sec[cur].push(line);
+  }
+  const get = k => (sec[k]||[]).join("\n").trim();
+  const listItems = k => (sec[k]||[]).map(l=>l.match(/^\s*-\s+(.*)$/)).filter(Boolean).map(x=>x[1].trim());
+  const facts = (sec["Facts & sources"]||[]).map(l=>l.match(/^\s*-\s+\[([ xX])\]\s+(.*)$/)).filter(Boolean).map(x=>{
+    const parts = x[2].split(/\s+—\s+source:\s*/);
+    return { done: x[1].toLowerCase()==="x", text: parts[0].trim(), source: (parts[1]||"").trim().replace(/^TBD$/,"") };
+  });
+  return {
+    meta,
+    heading: get("Heading"), text: get("Text"), writeins: listItems("Write-ins"), caption: get("Caption"),
+    artPrompt: get("Art prompt"), facts, notes: get("Notes"),
+    extra: extra.map(k=>({ name:k, body:get(k) }))
+  };
+}
+function dumpPage(p){
+  const meta = Object.assign({}, p.meta);
+  const fm = jsyaml.dump(meta, { schema: jsyaml.JSON_SCHEMA, lineWidth: -1, noRefs: true }).trimEnd();
+  const L = [];
+  L.push("---", fm, "---", "# PRINTED", "## Heading", p.heading, "", "## Text", p.text, "", "## Write-ins");
+  if(p.writeins.length) p.writeins.forEach(w=>L.push(`- ${w}`)); else L.push("");
+  L.push("", "## Caption", p.caption, "", "# NOT PRINTED", "## Art preview");
+  L.push(meta.art_id ? `![[${artFileName(meta)}]]` : "(no art on this page)");
+  L.push("", "## Art prompt", p.artPrompt, "", "## Facts & sources");
+  if(p.facts.length) p.facts.forEach(f=>L.push(`- [${f.done?"x":" "}] ${f.text} — source: ${f.source||"TBD"}`)); else L.push("(none)");
+  L.push("", "## Notes", p.notes);
+  p.extra.forEach(x=>L.push("", `## ${x.name}`, x.body));
+  return L.join("\n").replace(/\n{3,}/g,"\n\n").trimEnd() + "\n";
+}
+const artFileName = m => (m.art_file||"").split("/").pop() || `${m.art_id}.png`;
+
+/* ============================ state ============================ */
+const S = { books:[], book:null, bookMeta:{}, pages:[], cur:null, art:{}, artShas:{}, view:"edit" };
+const $ = s => document.querySelector(s);
+const esc = s => String(s??"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function toast(msg, ms=2600){ const t=document.createElement("div"); t.className="toast"; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(), ms); }
+const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+
+/* ============================ boot / sign-in ============================ */
+async function boot(){
+  if(!cfg.owner || !cfg.token){ showSignin(); return; }
+  $("#who").textContent = `${cfg.owner}/${cfg.repo}`;
+  try{
+    const dir = await listDir("books");
+    S.books = dir.filter(x=>x.type==="dir").map(x=>x.name);
+    $("#bookSel").innerHTML = S.books.map(b=>`<option>${esc(b)}</option>`).join("");
+    const last = LS.get("cb.book");
+    await loadBook(S.books.includes(last) ? last : S.books[0]);
+  }catch(e){
+    if(e.status===401||e.status===403||e.status===404){ showSignin(e.status===404 ? "Repo not found, or the token can't see it." : "GitHub refused the token. Check that it hasn't expired and has Contents: Read and write."); }
+    else { $("#editor").innerHTML = `<p class="err">Couldn't load: ${esc(e.message)}</p>`; }
+  }
+}
+function showSignin(err){
+  $("#siOwner").value = cfg.owner; $("#siRepo").value = cfg.repo || "coloring-books"; $("#siToken").value = "";
+  $("#siErr").textContent = err||""; $("#signin").classList.remove("hidden");
+}
+$("#siGo").onclick = async () => {
+  cfg = { owner: $("#siOwner").value.trim(), repo: $("#siRepo").value.trim(), token: $("#siToken").value.trim() };
+  if(!cfg.owner||!cfg.repo||!cfg.token){ $("#siErr").textContent = "All three fields are needed."; return; }
+  try{ await gh(""); }catch(e){ $("#siErr").textContent = e.status===404 ? "Repo not found, or the token can't see it." : `GitHub said: ${e.message}`; return; }
+  LS.set("cb.owner",cfg.owner); LS.set("cb.repo",cfg.repo); LS.set("cb.token",cfg.token);
+  $("#signin").classList.add("hidden"); boot();
+};
+$("#signOut").onclick = () => { if(anyDirty() && !confirm("You have unsaved changes. Sign out anyway?")) return;
+  LS.del("cb.token"); LS.del("cb.owner"); LS.del("cb.book"); cfg.token=""; location.reload(); };
+$("#bookSel").onchange = e => { if(anyDirty() && !confirm("Unsaved changes will be lost. Switch book?")){ e.target.value=S.book; return; } loadBook(e.target.value); };
+
+async function loadBook(name){
+  S.book = name; LS.set("cb.book", name); S.cur = null; S.art = {}; S.artShas = {};
+  $("#editor").innerHTML = `<p class="mini">Loading ${esc(name)}…</p>`; $("#pageList").innerHTML = "";
+  const base = `books/${name}`;
+  const bm = parsePage(await getText(`${base}/book.md`));
+  S.bookMeta = bm.meta;
+  const files = (await listDir(`${base}/pages`)).filter(f=>/^p\d+.*\.md$/.test(f.name));
+  try{ (await listDir(`${base}/art`)).forEach(f=>{ S.artShas[f.name]=f.sha; }); }catch(e){}
+  const out = await Promise.all(files.map(async f=>{
+    const raw = await getText(f.path);
+    const p = parsePage(raw); p.path = f.path; p.sha = f.sha; p.raw = raw; p.dirty = false; return p;
+  }));
+  S.pages = out.sort((a,b)=>(a.meta.page||0)-(b.meta.page||0));
+  renderList(); renderProgress();
+  const firstOpen = S.pages.find(p=>p.meta.status!=="approved") || S.pages[0];
+  if(firstOpen) openPage(firstOpen);
+}
+
+/* ============================ trademark check ============================ */
+function avoidTerms(p){
+  const t = [];
+  Object.values(S.bookMeta.avoid||{}).forEach(g=>(g||[]).forEach(x=>x&&t.push(String(x))));
+  Object.values(p.meta._ref||{}).forEach(v=>v&&String(v).trim()&&t.push(String(v)));
+  return t;
+}
+function printedText(p){
+  const m = p.meta, g = m.game||{};
+  return [p.heading, p.text, p.writeins.join("\n"), p.caption, m.tag||"", g.label||"", g.date||"", g.lead||"", g.city||"",
+    ...(m.stats||[]).flat()].join("\n");
+}
+const reFor = t => new RegExp(`(?<![\\w'])${t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}(?![\\w'])`, "gi");
+function findHits(p){ const txt = printedText(p); return [...new Set(avoidTerms(p).filter(t=>reFor(t).test(txt)))]; }
+function markHits(s, hits){
+  let h = esc(s);
+  hits.forEach(t=>{ h = h.replace(reFor(esc(t)), m=>`<mark>${m}</mark>`); });
+  return h;
+}
+const factsComplete = p => p.facts.length===0 || p.facts.every(f=>f.done && f.source.trim());
+
+/* ============================ list ============================ */
+function renderList(){
+  const flt = $("#filter").value;
+  $("#pageList").innerHTML = S.pages.filter(p=>!flt || (p.meta.status||"draft")===flt).map(p=>{
+    const c = p.meta.checks||{}, st = p.meta.status||"draft";
+    return `<div class="pi ${p===S.cur?"on":""}" data-path="${esc(p.path)}">
+      <span class="n">${p.meta.page}</span>
+      <span class="t"><b>${p.dirty?'<span class="dirty">● </span>':""}${esc(p.heading||"(untitled)")}</b>
+        <small>${esc(p.meta.template||"")}</small></span>
+      <span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+        <span class="badge b-${st}">${st}</span>
+        <span class="dots">${CHECKS.map(k=>`<i class="${c[k]?"y":""}" title="${k}"></i>`).join("")}</span></span></div>`;
+  }).join("");
+  document.querySelectorAll(".pi").forEach(el=>el.onclick=()=>openPage(S.pages.find(p=>p.path===el.dataset.path)));
+  const nx = S.pages.find(p=>p.meta.status!=="approved");
+  const done = S.pages.filter(p=>p.meta.status==="approved").length;
+  $("#nextUp").innerHTML = nx ? `${done}/${S.pages.length} approved · Next up: <a id="nxa">p${nx.meta.page} ${esc(nx.heading)}</a>` : `All ${S.pages.length} pages approved 🎉`;
+  if(nx) $("#nxa").onclick = () => openPage(nx);
+}
+$("#filter").onchange = renderList;
+const anyDirty = () => S.pages.some(p=>p.dirty);
+window.addEventListener("beforeunload", e=>{ if(anyDirty()){ e.preventDefault(); e.returnValue=""; } });
+
+/* ============================ editor ============================ */
+function openPage(p){ if(!p) return; S.cur = p; renderList(); renderEditor(); renderPreview(); }
+function touch(){ S.cur.dirty = true; renderPreview(); updateCheckUI(); renderListLite(); }
+function renderListLite(){ const el = document.querySelector(".pi.on b"); if(el) el.innerHTML = `<span class="dirty">● </span>${esc(S.cur.heading||"(untitled)")}`; $("#saveBtn").disabled=false; }
+
+function renderEditor(){
+  const p = S.cur, m = p.meta, ed = $("#editor");
+  const g = m.game || {};
+  const tpl = m.template;
+  ed.innerHTML = `
+  <div class="ehead"><h2>Page ${m.page}</h2>
+    <button class="ghost" id="mvUp" title="Move earlier">▲</button><button class="ghost" id="mvDn" title="Move later">▼</button>
+    <span class="badge b-${m.status||"draft"}">${m.status||"draft"}</span></div>
+  <div class="row">
+    <div><label class="f">Template</label><select id="fTpl">${["title","text-only","art-fact","stat-card","game","table","write-in"].map(t=>`<option ${t===tpl?"selected":""}>${t}</option>`).join("")}</select></div>
+    <div><label class="f">Section</label><input type="text" id="fSec" value="${esc(m.section||"")}"></div>
+  </div>
+
+  <div class="card"><h3>Printed</h3>
+    <label class="f">Tag line (top pill)</label><input type="text" id="fTag" value="${esc(m.tag||"")}">
+    <label class="f">Heading</label><input type="text" id="fHead" value="${esc(p.heading)}">
+    ${tpl==="game" ? `
+      <div class="row">
+        <div><label class="f">Label</label><input type="text" data-g="label" value="${esc(g.label||"")}"></div>
+        <div><label class="f">Date</label><input type="text" data-g="date" value="${esc(g.date||"")}"></div>
+      </div>
+      <div class="row">
+        <div><label class="f">Where</label><select data-g="where">${[["H","Home"],["A","Road"],["N","Neutral"]].map(([k,v])=>`<option value="${k}" ${g.where===k?"selected":""}>${v}</option>`).join("")}</select></div>
+        <div><label class="f">Lead-in</label><input type="text" data-g="lead" value="${esc(g.lead||"")}"></div>
+      </div>
+      <div class="row">
+        <div><label class="f">City, State (the clue)</label><input type="text" data-g="city" value="${esc(g.city||"")}"></div>
+        <div><label class="f">Us</label><input type="number" data-g="us" value="${esc(g.us??"")}"></div>
+        <div><label class="f">Them</label><input type="number" data-g="them" value="${esc(g.them??"")}"></div>
+      </div>` : ""}
+    <label class="f">${tpl==="game"?"Game story":"Text"}</label><textarea id="fText" rows="5">${esc(p.text)}</textarea>
+    ${tpl==="stat-card" ? `<label class="f">Stats</label><div id="stats"></div><button id="addStat" style="margin-top:6px">+ Stat</button>` : ""}
+    <label class="f">Write-in blanks (one per line)</label><textarea id="fWrite" rows="3">${esc(p.writeins.join("\n"))}</textarea>
+    <label class="f">Caption / small print</label><textarea id="fCap" rows="2">${esc(p.caption)}</textarea>
+    <div id="hits"></div>
+  </div>
+
+  <div class="card"><h3>Art</h3>
+    <div class="artrow">
+      <div class="artthumb" id="artThumb">${m.art_id?"loading…":"no art"}</div>
+      <div style="flex:1">
+        <div class="drop" id="drop">Drop a PNG or JPG here, or click to choose<br><span class="mini">${m.art_id?`Saves as art/${esc(m.art_id)}.png`:"An art ID is created for this page"}</span></div>
+        <input type="file" id="artFile" accept="image/png,image/jpeg" class="hidden">
+        <div class="row">
+          <div><label class="f">Source</label><select id="fArtSrc">${["code-v1","hand-drawn","ai","other"].map(s=>`<option ${m.art_source===s?"selected":""}>${s}</option>`).join("")}</select></div>
+          <div><label class="f">AI image?</label><label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="fArtAi" ${m.art_ai?"checked":""}> Yes (KDP disclosure)</label></div>
+        </div>
+      </div>
+    </div>
+    <label class="f">Art prompt (for redrawing or generating)</label><textarea id="fPrompt" rows="3">${esc(p.artPrompt)}</textarea>
+  </div>
+
+  <div class="card np"><h3>Not printed</h3>
+    <label class="f">Facts &amp; sources</label><div id="facts"></div><button id="addFact" style="margin-top:6px">+ Fact</button>
+    <label class="f">Reference names (_ref — never printed)</label><div id="refs"></div><button id="addRef" style="margin-top:6px">+ Name</button>
+    <label class="f">Notes</label><textarea id="fNotes" rows="3">${esc(p.notes)}</textarea>
+  </div>
+
+  <div class="card"><h3>Review</h3>
+    <div class="checks" id="checks"></div>
+    <div class="row" style="margin-top:6px">
+      <div><label class="f">Status</label><select id="fStatus">${["draft","reviewed","approved"].map(s=>`<option ${m.status===s?"selected":""}>${s}</option>`).join("")}</select></div>
+      <div><label class="f">Reviewed on</label><input type="text" id="fRev" value="${esc(m.reviewed_on||"")}" readonly></div>
+    </div>
+  </div>
+
+  <div class="savebar"><span class="msg" id="saveMsg">${p.dirty?"Unsaved changes":"Saved"}</span>
+    <button id="revert">Revert</button><button class="primary" id="saveBtn" ${p.dirty?"":"disabled"}>Save to GitHub</button></div>`;
+
+  const bind = (id, fn) => { const el=$(id); el.addEventListener("input", ()=>{ fn(el); touch(); }); el.addEventListener("change", ()=>{ fn(el); touch(); }); };
+  bind("#fTpl", el=>{ m.template=el.value; if(el.value==="game" && !m.game) m.game={label:"",date:"",where:"H",lead:"Visitors from",city:"",us:0,them:0}; if(el.value==="stat-card"&&!m.stats) m.stats=[]; renderEditor(); });
+  bind("#fSec", el=>m.section=el.value);
+  bind("#fTag", el=>m.tag=el.value);
+  bind("#fHead", el=>p.heading=el.value);
+  bind("#fText", el=>p.text=el.value);
+  bind("#fWrite", el=>p.writeins=el.value.split("\n").map(s=>s.trim()).filter(Boolean));
+  bind("#fCap", el=>p.caption=el.value);
+  bind("#fPrompt", el=>p.artPrompt=el.value);
+  bind("#fNotes", el=>p.notes=el.value);
+  bind("#fArtSrc", el=>{ m.art_source=el.value; if(el.value==="ai"){ m.art_ai=true; $("#fArtAi").checked=true; } });
+  bind("#fArtAi", el=>m.art_ai=el.checked);
+  bind("#fStatus", el=>{ m.status=el.value; if(el.value!=="draft"){ m.reviewed_on=today(); $("#fRev").value=m.reviewed_on; } });
+  document.querySelectorAll("[data-g]").forEach(el=>{
+    const h=()=>{ const k=el.dataset.g; m.game[k] = (k==="us"||k==="them") ? (el.value===""?null:Number(el.value)) : el.value;
+      if(k==="where"){ m.game.lead = {H:"Visitors from",A:"We traveled to",N:"Played in"}[el.value]; const l=document.querySelector('[data-g="lead"]'); if(l) l.value=m.game.lead; }
+      touch(); };
+    el.addEventListener("input",h); el.addEventListener("change",h);
+  });
+
+  if(tpl==="stat-card") renderStats();
+  renderFacts(); renderRefs(); renderChecks(); updateCheckUI(); loadThumb();
+  $("#mvUp").onclick = ()=>movePage(-1); $("#mvDn").onclick = ()=>movePage(1);
+  $("#saveBtn").onclick = savePage;
+  $("#revert").onclick = ()=>{ if(!p.dirty) return; const fresh=parsePage(p.raw); Object.assign(p, fresh, {dirty:false}); renderEditor(); renderPreview(); renderList(); };
+  const drop=$("#drop"), fi=$("#artFile");
+  drop.onclick=()=>fi.click();
+  drop.ondragover=e=>{e.preventDefault(); drop.classList.add("over");};
+  drop.ondragleave=()=>drop.classList.remove("over");
+  drop.ondrop=e=>{e.preventDefault(); drop.classList.remove("over"); if(e.dataTransfer.files[0]) uploadArt(e.dataTransfer.files[0]);};
+  fi.onchange=()=>fi.files[0]&&uploadArt(fi.files[0]);
+}
+
+function renderStats(){
+  const m=S.cur.meta; const box=$("#stats");
+  box.innerHTML = (m.stats||[]).map((r,i)=>`<div class="stat"><input type="text" data-i="${i}" data-k="0" value="${esc(r[0])}"><input type="text" data-i="${i}" data-k="1" value="${esc(r[1])}" style="flex:.5"><button class="ghost" data-del="${i}">✕</button></div>`).join("");
+  box.querySelectorAll("input").forEach(el=>el.oninput=()=>{ m.stats[el.dataset.i][el.dataset.k]=el.value; touch(); });
+  box.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{ m.stats.splice(+b.dataset.del,1); renderStats(); touch(); });
+  $("#addStat").onclick=()=>{ (m.stats=m.stats||[]).push(["",""]); renderStats(); touch(); };
+}
+function renderFacts(){
+  const p=S.cur, box=$("#facts");
+  box.innerHTML = p.facts.map((f,i)=>`<div class="fact"><input type="checkbox" data-i="${i}" ${f.done?"checked":""} title="Verified">
+    <input type="text" data-i="${i}" data-k="text" value="${esc(f.text)}" placeholder="Fact">
+    <input type="text" class="src" data-i="${i}" data-k="source" value="${esc(f.source)}" placeholder="Source (URL or name)">
+    <button class="ghost" data-del="${i}">✕</button></div>`).join("") || `<p class="mini">No facts on this page.</p>`;
+  box.querySelectorAll('input[type=checkbox]').forEach(el=>el.onchange=()=>{
+    const f=p.facts[el.dataset.i]; if(el.checked && !f.source.trim()){ el.checked=false; toast("Add a source before ticking a fact as verified."); return; }
+    f.done=el.checked; touch(); });
+  box.querySelectorAll('input[type=text]').forEach(el=>el.oninput=()=>{ const f=p.facts[el.dataset.i]; f[el.dataset.k]=el.value; if(el.dataset.k==="source"&&!el.value.trim()&&f.done){ f.done=false; renderFacts(); } touch(); });
+  box.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{ p.facts.splice(+b.dataset.del,1); renderFacts(); touch(); });
+  $("#addFact").onclick=()=>{ p.facts.push({done:false,text:"",source:""}); renderFacts(); touch(); };
+}
+function renderRefs(){
+  const m=S.cur.meta; if(!m._ref||typeof m._ref!=="object") m._ref={};
+  const box=$("#refs"); const ents=Object.entries(m._ref);
+  box.innerHTML = ents.map(([k,v],i)=>`<div class="fact"><input type="text" style="flex:.4" data-i="${i}" data-k="k" value="${esc(k)}" placeholder="what (player, opponent…)"><input type="text" data-i="${i}" data-k="v" value="${esc(v)}" placeholder="real name"><button class="ghost" data-del="${i}">✕</button></div>`).join("") || `<p class="mini">None.</p>`;
+  const rebuild=()=>{ const o={}; box.querySelectorAll(".fact").forEach(r=>{ const k=r.querySelector('[data-k="k"]').value.trim(); const v=r.querySelector('[data-k="v"]').value; if(k) o[k]=v; }); m._ref=o; touch(); };
+  box.querySelectorAll("input").forEach(el=>el.oninput=rebuild);
+  box.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{ const k=ents[+b.dataset.del][0]; delete m._ref[k]; renderRefs(); touch(); });
+  $("#addRef").onclick=()=>{ let k="name"; let n=1; while(k in m._ref) k=`name${++n}`; m._ref[k]=""; renderRefs(); };
+}
+function renderChecks(){
+  const m=S.cur.meta; m.checks = Object.assign({words:false,art:false,facts:false,blanks:false,clean:false}, m.checks||{});
+  const labels={words:"Words",art:"Art",facts:"Facts",blanks:"Blanks",clean:"Clean (no names)"};
+  $("#checks").innerHTML = CHECKS.map(k=>`<label id="ck-${k}"><input type="checkbox" data-k="${k}" ${m.checks[k]?"checked":""}> ${labels[k]}</label>`).join("");
+  $("#checks").querySelectorAll("input").forEach(el=>el.onchange=()=>{
+    const k=el.dataset.k;
+    if(el.checked && k==="clean" && findHits(S.cur).length){ el.checked=false; toast("Fix the highlighted names first."); return; }
+    if(el.checked && k==="facts" && !factsComplete(S.cur)){ el.checked=false; toast("Every fact needs a source and a tick first."); return; }
+    m.checks[k]=el.checked;
+    if(!CHECKS.every(c=>m.checks[c]) && m.status==="approved"){ m.status="reviewed"; $("#fStatus").value="reviewed"; }
+    touch(); });
+  $("#fStatus").addEventListener("change", e=>{
+    if(e.target.value==="approved" && !CHECKS.every(c=>m.checks[c])){ toast("All five checks must be ticked before approving."); e.target.value = m.status = "reviewed"; touch(); }
+  });
+}
+function updateCheckUI(){
+  const p=S.cur, hits=findHits(p), m=p.meta;
+  const hb=$("#hits"); if(!hb) return;
+  hb.className = "hits" + (hits.length?"":" okk");
+  hb.innerHTML = hits.length ? `<b>Trademarked or reference names in printed text:</b><br>${hits.map(h=>`<span class="chip">${esc(h)}</span>`).join("")}` : "✓ No avoid-list or reference names in printed text.";
+  if(hits.length && m.checks.clean){ m.checks.clean=false; const c=document.querySelector('[data-k="clean"]'); if(c) c.checked=false; }
+  if(!factsComplete(p) && m.checks.facts){ m.checks.facts=false; const c=document.querySelector('[data-k="facts"]'); if(c) c.checked=false; }
+  $("#ck-clean")?.classList.toggle("locked", hits.length>0);
+  $("#ck-facts")?.classList.toggle("locked", !factsComplete(p));
+}
+
+/* ============================ art ============================ */
+async function artUrl(p){
+  const m=p.meta; if(!m.art_id) return null;
+  const f=artFileName(m); const key=`${S.book}/${f}`;
+  if(S.art[key]!==undefined) return S.art[key];
+  if(!S.artShas[f]) return (S.art[key]=null);
+  try{ S.art[key]=await getBlobUrl(`books/${S.book}/art/${f}`); }catch(e){ S.art[key]=null; }
+  return S.art[key];
+}
+async function loadThumb(){
+  const p=S.cur; const u=await artUrl(p); if(p!==S.cur) return;
+  const t=$("#artThumb"); if(!t) return;
+  if(u){ t.style.backgroundImage=`url(${u})`; t.textContent=""; } else { t.style.backgroundImage=""; t.textContent=p.meta.art_id?"no file yet":"no art"; }
+}
+async function uploadArt(file){
+  const p=S.cur, m=p.meta;
+  if(p.dirty){ toast("Save your text changes first, then add the art."); return; }
+  if(!/image\/(png|jpeg)/.test(file.type)){ toast("Use a PNG or JPG."); return; }
+  if(!m.art_id) m.art_id = p.path.split("/").pop().replace(/\.md$/,"");
+  const ext = file.type==="image/png" ? "png" : "jpg";
+  const name = `${m.art_id}.${ext}`;
+  const b64 = await new Promise(r=>{ const fr=new FileReader(); fr.onload=()=>r(fr.result.split(",")[1]); fr.readAsDataURL(file); });
+  $("#saveMsg").textContent="Uploading art…";
+  try{
+    const sha = await putFile(`books/${S.book}/art/${name}`, b64, `p${String(m.page).padStart(2,"0")}: new art`, S.artShas[name]);
+    S.artShas[name]=sha; S.art[`${S.book}/${name}`]=URL.createObjectURL(file);
+    m.art_file=`art/${name}`; if(m.art_source==="code-v1") m.art_source="other";
+    m.checks.art=false; p.dirty=true; renderEditor(); renderPreview();
+    await savePage(`p${String(m.page).padStart(2,"0")}: art swapped`);
+  }catch(e){ toast(`Art upload failed: ${e.message}`); $("#saveMsg").textContent="Art upload failed"; }
+}
+
+/* ============================ save / conflict ============================ */
+function commitMsg(p){
+  const n=`p${String(p.meta.page).padStart(2,"0")}`;
+  const old=parsePage(p.raw).meta, m=p.meta;
+  const newly=CHECKS.filter(c=>m.checks?.[c] && !old.checks?.[c]);
+  if(m.status!==old.status) return `${n}: ${m.status}${newly.length?` (${newly.join(", ")})`:""}`;
+  if(newly.length) return `${n}: checked ${newly.join(", ")}`;
+  return `${n}: edit`;
+}
+async function savePage(msgOverride){
+  const p=S.cur; if(!p) return;
+  const text=dumpPage(p), msg=typeof msgOverride==="string"?msgOverride:commitMsg(p);
+  $("#saveBtn").disabled=true; $("#saveMsg").textContent="Saving…";
+  try{
+    const sha=await putFile(p.path, b64utf8(text), msg, p.sha);
+    p.sha=sha; p.raw=text; p.dirty=false;
+    $("#saveMsg").textContent=`Saved · ${msg}`; renderList(); renderProgress();
+  }catch(e){
+    if(e.status===409||e.status===422){ showConflict(p, text); }
+    else { $("#saveMsg").textContent=`Save failed: ${e.message}`; $("#saveBtn").disabled=false; }
+  }
+}
+async function showConflict(p, mine){
+  const meta=await getMeta(p.path); const theirs=await getText(p.path);
+  $("#cfMine").textContent=mine; $("#cfTheirs").textContent=theirs;
+  $("#conflict").classList.remove("hidden");
+  $("#cfMineBtn").onclick=async()=>{ $("#conflict").classList.add("hidden"); p.sha=meta.sha; await savePage(); };
+  $("#cfTheirsBtn").onclick=()=>{ $("#conflict").classList.add("hidden"); Object.assign(p, parsePage(theirs), {raw:theirs, sha:meta.sha, dirty:false}); renderEditor(); renderPreview(); renderList(); };
+}
+async function movePage(dir){
+  const i=S.pages.indexOf(S.cur), j=i+dir; if(j<0||j>=S.pages.length) return;
+  if(S.pages.some(p=>p.dirty)){ toast("Save changes first."); return; }
+  const a=S.pages[i], b=S.pages[j]; [a.meta.page, b.meta.page]=[b.meta.page, a.meta.page];
+  for(const p of [a,b]){ const t=dumpPage(p); p.sha=await putFile(p.path,b64utf8(t),`p${a.meta.page}/p${b.meta.page}: reorder`,p.sha); p.raw=t; }
+  S.pages.sort((x,y)=>x.meta.page-y.meta.page); renderList(); renderEditor(); renderProgress(); toast("Order saved. File names keep their old numbers.");
+}
+
+/* ============================ new page ============================ */
+$("#newPage").onclick=()=>{ $("#npHead").value=""; $("#npSec").value=""; $("#newDlg").classList.remove("hidden"); };
+$("#npCancel").onclick=()=>$("#newDlg").classList.add("hidden");
+$("#npGo").onclick=async()=>{
+  const tpl=$("#npTpl").value, head=$("#npHead").value.trim()||"NEW PAGE", sec=$("#npSec").value.trim();
+  const n=Math.max(0,...S.pages.map(p=>p.meta.page||0))+1;
+  const slug=head.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"page";
+  const id=`p${String(n).padStart(2,"0")}-${slug}`;
+  const meta={page:n,section:sec,template:tpl,tag:"",art_id:["text-only","table"].includes(tpl)?null:id,art_file:null,art_source:null,art_ai:false,
+    checks:{words:false,art:false,facts:false,blanks:false,clean:false},status:"draft",reviewed_on:null,_ref:{}};
+  if(tpl==="game") meta.game={label:"",date:"",where:"H",lead:"Visitors from",city:"",us:0,them:0};
+  if(tpl==="stat-card") meta.stats=[];
+  const p={meta,heading:head,text:"",writeins:[],caption:"",artPrompt:"",facts:[],notes:"",extra:[]};
+  const text=dumpPage(p); const path=`books/${S.book}/pages/${id}.md`;
+  try{
+    p.sha=await putFile(path,b64utf8(text),`p${String(n).padStart(2,"0")}: new ${tpl} page`);
+    Object.assign(p,{path,raw:text,dirty:false}); S.pages.push(p);
+    $("#newDlg").classList.add("hidden"); openPage(p); renderProgress();
+  }catch(e){ toast(`Couldn't create: ${e.message}`); }
+};
+
+/* ============================ preview ============================ */
+function scaleSheet(){
+  const wrap=$("#sheetWrap"), pane=$("#previewPane"); const sh=wrap.querySelector(".sheet"); if(!sh) return;
+  const s=Math.min(1,(pane.clientWidth-36)/612); sh.style.transform=`scale(${s})`;
+  wrap.style.width=`${612*s}px`; wrap.style.height=`${792*s}px`;
+}
+window.addEventListener("resize", scaleSheet);
+$("#showSafe").onchange=()=>renderPreview();
+
+function wl(label){ return `<div class="wl"><span>${esc(label)}:</span><span class="l"></span></div>`; }
+async function pageHTML(p, {hits=[], forPrint=false}={}){
+  const m=p.meta, tpl=m.template, H=s=>hits.length?markHits(s,hits):esc(s);
+  const url=await artUrl(p);
+  const abox=(frame=true,min=0)=>`<div class="abox ${frame?"":"noframe"}" ${min?`style="min-height:${min}px"`:""}>${url?`<img src="${url}">`:`<span class="ph">${m.art_id?"art goes here":""}</span>`}</div>`;
+  const pill=m.tag?`<div class="pill">${H(m.tag)}</div>`:"";
+  const title=(s,size=40)=>`<div class="otitle" style="font-size:${fitSize(s,size)}px">${H(s)}</div>`;
+  const writes=p.writeins.filter(w=>!/^\(.*\)$/.test(w)).map(wl).join("");
+  let inner="";
+  if(tpl==="title"){
+    const words=(p.heading||"").split(" "); const half=Math.max(1,Math.floor(words.length/2));
+    inner=`<div style="height:20px"></div>${title(words.slice(0,half).join(" "),58)}${title(words.slice(half).join(" "),58)}
+      <div class="lead" style="font-size:18px">${H(p.text)}</div>${abox(false)}<div style="width:100%;padding:0 20px 20px">${writes}</div>`;
+  } else if(tpl==="text-only"){
+    inner=`<div style="height:90px"></div><div style="font:700 24px Poppins">${H(p.heading)}</div>
+      <div class="ptext" style="font-size:14px;margin-top:20px">${H(p.text)}</div><div style="width:100%">${writes}</div><div class="capt">${H(p.caption)}</div>`;
+  } else if(tpl==="game"){
+    const g=m.game||{};
+    inner=`${pill}<div class="lead">${H(g.lead||"")}</div>${title((g.city||"").toUpperCase())}<div class="ptext" style="font-size:12.5px">${H(p.text)}</div>
+      ${abox(true,80)}<div style="width:100%">${writes}</div>
+      <div class="score"><div class="final">FINAL</div>
+        <div><span class="lab">US</span><span class="num">${esc(g.us??"")}</span><span class="tm"></span></div>
+        <div><span class="lab">THEM</span><span class="num">${esc(g.them??"")}</span><span class="tm"></span></div></div>`;
+  } else if(tpl==="stat-card"){
+    inner=`${pill}${title(p.heading)}<div class="statcard"><div class="in">${abox(true,150)}${writes}
+      <div style="text-align:center;font:500 12px Poppins;margin:8px 0">${H(p.text)}</div>
+      ${(m.stats||[]).map(r=>`<div class="statrow"><span>${H(r[0])}</span><b>${H(r[1])}</b></div>`).join("")}</div></div>`;
+  } else if(tpl==="table"){
+    const games=S.pages.filter(x=>x.meta.template==="game").sort((a,b)=>a.meta.page-b.meta.page);
+    inner=`${pill}${title(p.heading)}<div style="font:400 12px Poppins">${H(p.text)}</div>
+      <table class="tbl"><tr><th>DATE</th><th>WHERE</th><th>OPPONENT</th><th style="text-align:right">SCORE</th></tr>
+      ${games.map(x=>{const g=x.meta.game||{}; const d=(g.date||"").split(", ")[1]||g.date||""; const c=(g.city||"").split(",")[0];
+        return `<tr><td>${esc(d)}</td><td>${g.where==="A"?"@ ":g.where==="H"?"vs ":""}${esc(c)}</td><td class="o"><span></span></td><td style="text-align:right;font-weight:700">W ${esc(g.us)}-${esc(g.them)}</td></tr>`;}).join("")}
+      </table><div class="capt" style="margin-top:8px">${H(p.caption)}</div>`;
+  } else if(tpl==="write-in" && !m.art_id){
+    inner=`${pill}${title(p.heading)}<div class="ptext">${H(p.text)}</div><div class="boxes">${"<div></div>".repeat(6)}</div>`;
+  } else if(tpl==="write-in"){
+    inner=`${pill}${title(p.heading)}<div class="ptext">${H(p.text)}</div>${abox(false)}<div style="width:100%;padding:0 20px">${'<div class="wl"><span class="l"></span></div>'.repeat(4)}</div>`;
+  } else {
+    inner=`${pill}${title(p.heading)}<div class="ptext">${H(p.text)}</div>${abox(true,80)}<div style="width:100%;margin-bottom:6px">${writes}</div>
+      ${p.caption?`<div class="capt">${H(p.caption)}</div>`:""}`;
+  }
+  return `<div class="sheet ${forPrint||!$("#showSafe").checked?"nosafe":""}"><div class="safe"></div><div class="pg">${inner}</div><div class="foot">${esc(m.page)}</div></div>`;
+}
+const _cv=document.createElement("canvas").getContext("2d");
+function fitSize(s,size){ let z=size; _cv.font=`700 ${z}px Poppins`; while(z>14 && _cv.measureText(s||"").width>480){ z--; _cv.font=`700 ${z}px Poppins`; } return z; }
+async function renderPreview(){
+  const p=S.cur; if(!p) return;
+  const html=await pageHTML(p,{hits:findHits(p)}); if(p!==S.cur) return;
+  $("#sheetWrap").innerHTML=html; scaleSheet();
+}
+
+/* print whole book with blank backs (same rule as the original build) */
+$("#printBtn").onclick=async()=>{
+  if(!S.pages.length) return;
+  toast("Preparing all pages…");
+  const parts=[]; const last=S.pages.length-1;
+  for(let i=0;i<S.pages.length;i++){
+    parts.push(await pageHTML(S.pages[i],{forPrint:true}));
+    if(S.bookMeta.blank_backs!==false && i>1 && i<last) parts.push(`<div class="sheet"></div>`);
+  }
+  $("#printArea").innerHTML=parts.join("");
+  const imgs=[...$("#printArea").querySelectorAll("img")];
+  await Promise.all(imgs.map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r;})));
+  window.print();
+};
+
+/* ============================ progress view ============================ */
+function renderProgress(){
+  const total=S.pages.length, st={draft:0,reviewed:0,approved:0};
+  S.pages.forEach(p=>st[p.meta.status||"draft"]++);
+  const pct=total?Math.round(100*st.approved/total):0;
+  const nx=S.pages.find(p=>p.meta.status!=="approved");
+  $("#progress").innerHTML=`<h2>${esc(S.bookMeta.title||S.book)}</h2><div class="mini">${esc(S.book)}</div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    <div><b>${st.approved}/${total} approved (${pct}%)</b> · ${st.reviewed} reviewed · ${st.draft} draft${nx?` · Next up: page ${nx.meta.page} — ${esc(nx.heading)}`:""}</div>
+    <div style="margin-top:12px"><button id="tocBtn">Save TOC.md to GitHub</button> <span class="mini">Writes this table to the book folder (never printed).</span></div>
+    <table class="ptable"><tr><th>#</th><th>Heading</th><th>Template</th><th>Status</th><th>Checks</th><th>Missing</th><th>Names</th></tr>
+    ${S.pages.map(p=>{const c=p.meta.checks||{}; const miss=CHECKS.filter(k=>!c[k]); const h=findHits(p);
+      return `<tr data-path="${esc(p.path)}"><td>${p.meta.page}</td><td>${esc(p.heading)}</td><td>${esc(p.meta.template)}</td>
+      <td><span class="badge b-${p.meta.status||"draft"}">${p.meta.status||"draft"}</span></td><td>${5-miss.length}/5</td>
+      <td class="mini">${miss.join(", ")||"—"}</td><td>${h.length?`<span style="color:var(--bad)">${h.length} found</span>`:"✓"}</td></tr>`;}).join("")}</table>`;
+  document.querySelectorAll(".ptable tr[data-path]").forEach(tr=>tr.onclick=()=>{ setView("edit"); openPage(S.pages.find(p=>p.path===tr.dataset.path)); });
+  $("#tocBtn").onclick=saveToc;
+}
+async function saveToc(){
+  const total=S.pages.length, st={draft:0,reviewed:0,approved:0}; S.pages.forEach(p=>st[p.meta.status||"draft"]++);
+  const pct=total?Math.round(100*st.approved/total):0, nx=S.pages.find(p=>p.meta.status!=="approved"), b=S.bookMeta;
+  const L=[`# ${b.title} - ${b.school} ${b.sport} ${b.year}`,"","_Generated by tools/toc.py - not printed. Don't edit by hand._","",
+    `**Progress:** ${st.approved}/${total} approved (${pct}%) · ${st.reviewed} reviewed · ${st.draft} draft`,""];
+  if(nx) L.push(`**Next up:** page ${nx.meta.page} - ${nx.heading}`,"");
+  L.push("| # | File | Heading | Template | Status | Checks | Missing |","|---|---|---|---|---|---|---|");
+  S.pages.forEach(p=>{const c=p.meta.checks||{}; const miss=CHECKS.filter(k=>!c[k]);
+    L.push(`| ${p.meta.page} | [[${p.path.split("/").pop().replace(/\.md$/,"")}]] | ${p.heading} | ${p.meta.template} | ${p.meta.status||"draft"} | ${5-miss.length}/5 | ${miss.join(", ")||"-"} |`);});
+  L.push("",`_Updated ${today()}_`);
+  const path=`books/${S.book}/TOC.md`; let sha;
+  try{ sha=(await getMeta(path)).sha; }catch(e){}
+  try{ await putFile(path,b64utf8(L.join("\n")+"\n"),"TOC: refresh",sha); toast("TOC.md saved."); }catch(e){ toast(`Couldn't save TOC: ${e.message}`); }
+}
+
+function setView(v){
+  S.view=v; document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.view===v));
+  $("#mainEdit").classList.toggle("hidden",v!=="edit"); $("#mainProgress").classList.toggle("hidden",v!=="progress");
+  if(v==="progress") renderProgress(); else scaleSheet();
+}
+document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>setView(t.dataset.view));
+document.addEventListener("keydown",e=>{ if((e.ctrlKey||e.metaKey)&&e.key==="s"){ e.preventDefault(); if(S.cur?.dirty) savePage(); }});
+
+boot();
+</script>
+</body>
+</html>
