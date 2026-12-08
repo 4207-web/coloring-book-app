@@ -62,6 +62,14 @@ aside{background:var(--panel);border-right:1px solid var(--line)}
 .badge{font-size:10px;font-weight:600;padding:2px 6px;border-radius:20px;text-transform:uppercase;letter-spacing:.04em}
 .b-draft{background:#eee;color:#555}.b-reviewed{background:#fff1cc;color:#8a5a00}.b-approved{background:#dff3e6;color:var(--ok)}
 .dirty{color:var(--warn);font-weight:700}
+.needsart{display:flex;gap:8px;align-items:center;margin-top:12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.needsart.on{background:#fff4dc;border-color:#f0c66b}
+.queue{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:14px 18px;margin-top:18px;max-width:1100px}
+.queue h3{font:600 15px Poppins;margin:0 0 8px}
+.qi{display:flex;gap:14px;padding:10px 0;border-top:1px solid #f0ede7;align-items:flex-start}
+.qi .qn{font-weight:600;width:70px;flex:none}
+.qi .qp{flex:1;color:#333;white-space:pre-wrap}
+.qi .qt{width:120px;height:68px;flex:none;border:1px solid var(--line);border-radius:6px;background:#fff center/contain no-repeat}
 
 /* editor */
 .ehead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
@@ -400,7 +408,7 @@ function renderList(){
     return `<div class="pi ${p===S.cur?"on":""}" data-path="${esc(p.path)}">
       <span class="n">${p.meta.page}</span>
       <span class="t"><b>${p.dirty?'<span class="dirty">● </span>':""}${esc(p.heading||"(untitled)")}</b>
-        <small>${esc(p.meta.template||"")}</small></span>
+        <small>${esc(p.meta.template||"")}${p.meta.art_status==="needs-new"?' · <span title="Needs new art">🎨 needs art</span>':""}</small></span>
       <span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
         <span class="badge b-${st}">${st}</span>
         <span class="dots">${CHECKS.map(k=>`<i class="${c[k]?"y":""}" title="${k}"></i>`).join("")}</span></span></div>`;
@@ -467,6 +475,7 @@ function renderEditor(){
           <div><label class="f">Source</label><select id="fArtSrc">${["code-v1","hand-drawn","ai","other"].map(s=>`<option ${m.art_source===s?"selected":""}>${s}</option>`).join("")}</select></div>
           <div><label class="f">AI image?</label><label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="fArtAi" ${m.art_ai?"checked":""}> Yes (KDP disclosure)</label></div>
         </div>
+        <label class="needsart ${m.art_status==="needs-new"?"on":""}" id="needsWrap"><input type="checkbox" id="fNeedsArt" ${m.art_status==="needs-new"?"checked":""}> 🎨 Needs new art <span class="mini">(on the art queue — clears when new art is added)</span></label>
       </div>
     </div>
     <label class="f">Art prompt (for redrawing or generating)</label><textarea id="fPrompt" rows="3">${esc(p.artPrompt)}</textarea>
@@ -497,7 +506,8 @@ function renderEditor(){
   bind("#fText", el=>p.text=el.value);
   bind("#fWrite", el=>p.writeins=el.value.split("\n").map(s=>s.trim()).filter(Boolean));
   bind("#fCap", el=>p.caption=el.value);
-  bind("#fPrompt", el=>p.artPrompt=el.value);
+  bind("#fPrompt", el=>{ p.artPrompt=el.value; if(m.art_id && m.art_status!=="needs-new"){ m.art_status="needs-new"; syncArtFlag(); toast("Prompt changed — page added to the art queue."); } });
+  bind("#fNeedsArt", el=>{ m.art_status = el.checked ? "needs-new" : "current"; syncArtFlag(); });
   bind("#fNotes", el=>p.notes=el.value);
   bind("#fArtSrc", el=>{ m.art_source=el.value; if(el.value==="ai"){ m.art_ai=true; $("#fArtAi").checked=true; } });
   bind("#fArtAi", el=>m.art_ai=el.checked);
@@ -558,6 +568,7 @@ function renderChecks(){
   $("#checks").querySelectorAll("input").forEach(el=>el.onchange=()=>{
     const k=el.dataset.k;
     if(el.checked && k==="clean" && findHits(S.cur).length){ el.checked=false; toast("Fix the highlighted names first."); return; }
+    if(el.checked && k==="art" && m.art_status==="needs-new"){ el.checked=false; toast("This page is on the art queue. Add the new art first."); return; }
     if(el.checked && k==="facts" && !factsComplete(S.cur)){ el.checked=false; toast("Every fact needs a source and a tick first."); return; }
     m.checks[k]=el.checked;
     if(!CHECKS.every(c=>m.checks[c]) && m.status==="approved"){ m.status="reviewed"; $("#fStatus").value="reviewed"; }
@@ -573,8 +584,16 @@ function updateCheckUI(){
   hb.innerHTML = hits.length ? `<b>Trademarked or reference names in printed text:</b><br>${hits.map(h=>`<span class="chip">${esc(h)}</span>`).join("")}` : "✓ No avoid-list or reference names in printed text.";
   if(hits.length && m.checks.clean){ m.checks.clean=false; const c=document.querySelector('[data-k="clean"]'); if(c) c.checked=false; }
   if(!factsComplete(p) && m.checks.facts){ m.checks.facts=false; const c=document.querySelector('[data-k="facts"]'); if(c) c.checked=false; }
+  if(m.art_status==="needs-new" && m.checks.art){ m.checks.art=false; const c=document.querySelector('[data-k="art"]'); if(c) c.checked=false; }
+  $("#ck-art")?.classList.toggle("locked", m.art_status==="needs-new");
   $("#ck-clean")?.classList.toggle("locked", hits.length>0);
   $("#ck-facts")?.classList.toggle("locked", !factsComplete(p));
+}
+
+function syncArtFlag(){
+  const m=S.cur.meta, on=m.art_status==="needs-new";
+  const cb=$("#fNeedsArt"); if(cb) cb.checked=on;
+  $("#needsWrap")?.classList.toggle("on",on);
 }
 
 /* ============================ art ============================ */
@@ -603,7 +622,7 @@ async function uploadArt(file){
   try{
     const sha = await putFile(`books/${S.book}/art/${name}`, b64, `p${String(m.page).padStart(2,"0")}: new art`, S.artShas[name]);
     S.artShas[name]=sha; S.art[`${S.book}/${name}`]=URL.createObjectURL(file);
-    m.art_file=`art/${name}`; if(m.art_source==="code-v1") m.art_source="other";
+    m.art_file=`art/${name}`; if(m.art_source==="code-v1") m.art_source="other"; m.art_status="current";
     m.checks.art=false; p.dirty=true; renderEditor(); renderPreview();
     await savePage(`p${String(m.page).padStart(2,"0")}: art swapped`);
   }catch(e){ toast(`Art upload failed: ${e.message}`); $("#saveMsg").textContent="Art upload failed"; }
@@ -614,6 +633,7 @@ function commitMsg(p){
   const n=`p${String(p.meta.page).padStart(2,"0")}`;
   const old=parsePage(p.raw).meta, m=p.meta;
   const newly=CHECKS.filter(c=>m.checks?.[c] && !old.checks?.[c]);
+  if(m.art_status==="needs-new" && old.art_status!=="needs-new") return `${n}: art flagged for redraw`;
   if(m.status!==old.status) return `${n}: ${m.status}${newly.length?` (${newly.join(", ")})`:""}`;
   if(newly.length) return `${n}: checked ${newly.join(", ")}`;
   return `${n}: edit`;
@@ -744,6 +764,14 @@ $("#printBtn").onclick=async()=>{
 };
 
 /* ============================ progress view ============================ */
+function artQueueHTML(){
+  const q=S.pages.filter(p=>p.meta.art_status==="needs-new");
+  if(!q.length) return `<div class="queue"><h3>🎨 Art queue</h3><p class="mini">Empty. Editing a page's art prompt, or ticking "Needs new art", adds it here.</p></div>`;
+  return `<div class="queue"><h3>🎨 Art queue — ${q.length} page${q.length>1?"s need":" needs"} new art</h3>
+    <p class="mini">Ask Claude to "work the art queue", or make an image yourself and drop it on the page. <button class="ghost" id="copyQueue">Copy prompts</button></p>
+    ${q.map(p=>`<div class="qi" data-path="${esc(p.path)}"><span class="qn">Page ${p.meta.page}</span><span class="qt"></span>
+      <span class="qp"><b>${esc(p.heading)}</b><br>${esc(p.artPrompt||"(no prompt)")}</span><button>Open</button></div>`).join("")}</div>`;
+}
 function renderProgress(){
   const total=S.pages.length, st={draft:0,reviewed:0,approved:0};
   S.pages.forEach(p=>st[p.meta.status||"draft"]++);
@@ -753,11 +781,17 @@ function renderProgress(){
     <div class="bar"><i style="width:${pct}%"></i></div>
     <div><b>${st.approved}/${total} approved (${pct}%)</b> · ${st.reviewed} reviewed · ${st.draft} draft${nx?` · Next up: page ${nx.meta.page} — ${esc(nx.heading)}`:""}</div>
     <div style="margin-top:12px"><button id="tocBtn">Save TOC.md to GitHub</button> <span class="mini">Writes this table to the book folder (never printed).</span></div>
+    ${artQueueHTML()}
     <table class="ptable"><tr><th>#</th><th>Heading</th><th>Template</th><th>Status</th><th>Checks</th><th>Missing</th><th>Names</th></tr>
     ${S.pages.map(p=>{const c=p.meta.checks||{}; const miss=CHECKS.filter(k=>!c[k]); const h=findHits(p);
       return `<tr data-path="${esc(p.path)}"><td>${p.meta.page}</td><td>${esc(p.heading)}</td><td>${esc(p.meta.template)}</td>
       <td><span class="badge b-${p.meta.status||"draft"}">${p.meta.status||"draft"}</span></td><td>${5-miss.length}/5</td>
       <td class="mini">${miss.join(", ")||"—"}</td><td>${h.length?`<span style="color:var(--bad)">${h.length} found</span>`:"✓"}</td></tr>`;}).join("")}</table>`;
+  document.querySelectorAll(".qi[data-path]").forEach(el=>{
+    el.querySelector("button").onclick=()=>{ setView("edit"); openPage(S.pages.find(p=>p.path===el.dataset.path)); };
+    const p=S.pages.find(x=>x.path===el.dataset.path); artUrl(p).then(u=>{ if(u) el.querySelector(".qt").style.backgroundImage=`url(${u})`; });
+  });
+  $("#copyQueue")?.addEventListener("click",()=>{ const t=S.pages.filter(p=>p.meta.art_status==="needs-new").map(p=>`p${p.meta.page} ${p.heading}: ${p.artPrompt}`).join("\n"); navigator.clipboard?.writeText(t).then(()=>toast("Queue copied.")).catch(()=>toast("Couldn't copy.")); });
   document.querySelectorAll(".ptable tr[data-path]").forEach(tr=>tr.onclick=()=>{ setView("edit"); openPage(S.pages.find(p=>p.path===tr.dataset.path)); });
   $("#tocBtn").onclick=saveToc;
 }
@@ -770,6 +804,9 @@ async function saveToc(){
   L.push("| # | File | Heading | Template | Status | Checks | Missing |","|---|---|---|---|---|---|---|");
   S.pages.forEach(p=>{const c=p.meta.checks||{}; const miss=CHECKS.filter(k=>!c[k]);
     L.push(`| ${p.meta.page} | [[${p.path.split("/").pop().replace(/\.md$/,"")}]] | ${p.heading} | ${p.meta.template} | ${p.meta.status||"draft"} | ${5-miss.length}/5 | ${miss.join(", ")||"-"} |`);});
+  const q=S.pages.filter(p=>p.meta.art_status==="needs-new");
+  L.push("","## Art queue");
+  if(q.length) q.forEach(p=>L.push(`- [ ] p${p.meta.page} ${p.heading}: ${(p.artPrompt||"").replace(/\n/g," ")}`)); else L.push("(empty)");
   L.push("",`_Updated ${today()}_`);
   const path=`books/${S.book}/TOC.md`; let sha;
   try{ sha=(await getMeta(path)).sha; }catch(e){}
