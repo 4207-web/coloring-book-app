@@ -70,6 +70,12 @@ aside{background:var(--panel);border-right:1px solid var(--line)}
 .qi .qn{font-weight:600;width:70px;flex:none}
 .qi .qp{flex:1;color:#333;white-space:pre-wrap}
 .qi .qt{width:120px;height:68px;flex:none;border:1px solid var(--line);border-radius:6px;background:#fff center/contain no-repeat}
+.refgrid{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.refthumb{width:110px;height:82px;border:1px solid var(--line);border-radius:6px;background:#f4f2ee center/cover no-repeat;position:relative;cursor:zoom-in}
+.refthumb button{position:absolute;top:3px;right:3px;padding:0 7px;font-size:12px;line-height:18px;background:#fffffff0}
+.qrefs{display:flex;gap:4px;margin-top:6px}
+.qrefs span{width:52px;height:40px;border:1px solid var(--line);border-radius:4px;background:#f4f2ee center/cover no-repeat}
+.bigref{max-width:92vw;max-height:86vh;border-radius:8px;display:block}
 
 /* editor */
 .ehead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
@@ -271,6 +277,10 @@ async function getBlobUrl(p){
   return URL.createObjectURL(await r.blob());
 }
 function b64utf8(s){ return btoa(unescape(encodeURIComponent(s))); }
+async function deleteFile(p, message){
+  const sha = (await getMeta(p)).sha;
+  await gh(`contents/${enc(p)}`, { method:"DELETE", body: JSON.stringify({ message, sha }), headers:{ "Content-Type":"application/json" } });
+}
 async function putFile(p, contentB64, message, sha){
   const body = { message, content: contentB64, branch: undefined };
   if(sha) body.sha = sha;
@@ -469,7 +479,7 @@ function renderEditor(){
     <div class="artrow">
       <div class="artthumb" id="artThumb">${m.art_id?"loading…":"no art"}</div>
       <div style="flex:1">
-        <div class="drop" id="drop">Drop a PNG or JPG here, or click to choose<br><span class="mini">${m.art_id?`Saves as art/${esc(m.art_id)}.png`:"An art ID is created for this page"}</span></div>
+        <div class="drop" id="drop"><b>Finished art:</b> drop a PNG or JPG here, or click to choose<br><span class="mini">${m.art_id?`Saves as art/${esc(m.art_id)}.png`:"An art ID is created for this page"}</span></div>
         <input type="file" id="artFile" accept="image/png,image/jpeg" class="hidden">
         <div class="row">
           <div><label class="f">Source</label><select id="fArtSrc">${["code-v1","hand-drawn","ai","other"].map(s=>`<option ${m.art_source===s?"selected":""}>${s}</option>`).join("")}</select></div>
@@ -478,7 +488,12 @@ function renderEditor(){
         <label class="needsart ${m.art_status==="needs-new"?"on":""}" id="needsWrap"><input type="checkbox" id="fNeedsArt" ${m.art_status==="needs-new"?"checked":""}> 🎨 Needs new art <span class="mini">(on the art queue — clears when new art is added)</span></label>
       </div>
     </div>
-    <label class="f">Art prompt (for redrawing or generating)</label><textarea id="fPrompt" rows="3">${esc(p.artPrompt)}</textarea>
+    <label class="f">Reference images (Claude draws the line art from these)</label>
+    <div class="drop" id="refDrop">📷 Drop a photo or starter image here, click to choose, or paste one (Ctrl+V)<br>
+      <span class="mini">Saved privately with this page and added to the art queue. Logos, names, mascots and text in a photo are always left out of the drawing.</span></div>
+    <input type="file" id="refFile" accept="image/*" multiple class="hidden">
+    <div class="refgrid" id="refGrid"></div>
+    <label class="f">Art prompt (notes for the drawing: what to keep, change or leave out)</label><textarea id="fPrompt" rows="3">${esc(p.artPrompt)}</textarea>
   </div>
 
   <div class="card np"><h3>Not printed</h3>
@@ -520,7 +535,13 @@ function renderEditor(){
   });
 
   if(tpl==="stat-card") renderStats();
-  renderFacts(); renderRefs(); renderChecks(); updateCheckUI(); loadThumb();
+  renderFacts(); renderRefs(); renderChecks(); updateCheckUI(); loadThumb(); renderRefImages();
+  const rd=$("#refDrop"), rf=$("#refFile");
+  rd.onclick=()=>rf.click();
+  rd.ondragover=e=>{e.preventDefault(); rd.classList.add("over");};
+  rd.ondragleave=()=>rd.classList.remove("over");
+  rd.ondrop=e=>{e.preventDefault(); rd.classList.remove("over"); if(e.dataTransfer.files.length) uploadRefs([...e.dataTransfer.files]);};
+  rf.onchange=()=>{ if(rf.files.length) uploadRefs([...rf.files]); rf.value=""; };
   $("#mvUp").onclick = ()=>movePage(-1); $("#mvDn").onclick = ()=>movePage(1);
   $("#saveBtn").onclick = savePage;
   $("#revert").onclick = ()=>{ if(!p.dirty) return; const fresh=parsePage(p.raw); Object.assign(p, fresh, {dirty:false}); renderEditor(); renderPreview(); renderList(); };
@@ -627,6 +648,76 @@ async function uploadArt(file){
     await savePage(`p${String(m.page).padStart(2,"0")}: art swapped`);
   }catch(e){ toast(`Art upload failed: ${e.message}`); $("#saveMsg").textContent="Art upload failed"; }
 }
+
+/* ============================ reference images ============================ */
+const refCache={};
+async function refUrl(rel){
+  const key=`${S.book}/${rel}`;
+  if(refCache[key]!==undefined) return refCache[key];
+  try{ refCache[key]=await getBlobUrl(`books/${S.book}/${rel}`); }catch(e){ refCache[key]=null; }
+  return refCache[key];
+}
+function shrinkToJpeg(file, max=1600){
+  return new Promise((res,rej)=>{
+    const img=new Image();
+    img.onload=()=>{ const k=Math.min(1,max/Math.max(img.width,img.height));
+      const cv=document.createElement("canvas"); cv.width=Math.round(img.width*k); cv.height=Math.round(img.height*k);
+      const g=cv.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,cv.width,cv.height); g.drawImage(img,0,0,cv.width,cv.height);
+      URL.revokeObjectURL(img.src); res(cv.toDataURL("image/jpeg",0.85)); };
+    img.onerror=()=>{ URL.revokeObjectURL(img.src); rej(new Error("This image type can't be opened in the browser. Try a JPG or PNG.")); };
+    img.src=URL.createObjectURL(file);
+  });
+}
+function renderRefImages(){
+  const p=S.cur, m=p.meta, g=$("#refGrid"); if(!g) return;
+  const refs=m.art_refs||[];
+  g.innerHTML = refs.map((r,i)=>`<div class="refthumb" data-i="${i}" title="${esc(r)}"><button data-del="${i}" title="Remove">✕</button></div>`).join("") || `<span class="mini">No reference images yet.</span>`;
+  g.querySelectorAll(".refthumb").forEach(el=>{
+    const r=refs[+el.dataset.i];
+    refUrl(r).then(u=>{ if(u && p===S.cur) el.style.backgroundImage=`url(${u})`; });
+    el.onclick=async e=>{ if(e.target.dataset.del!==undefined) return; const u=await refUrl(r); if(u) showBig(u); };
+  });
+  g.querySelectorAll("[data-del]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); removeRef(+b.dataset.del); });
+}
+function showBig(u){
+  const o=document.createElement("div"); o.className="overlay"; o.innerHTML=`<img class="bigref" src="${u}">`;
+  o.onclick=()=>o.remove(); document.body.appendChild(o);
+}
+async function uploadRefs(files){
+  const p=S.cur, m=p.meta;
+  if(p.dirty){ toast("Save your text changes first, then add the reference."); return; }
+  files=files.filter(f=>/^image\//.test(f.type)); if(!files.length){ toast("That isn't an image."); return; }
+  const id = m.art_id || p.path.split("/").pop().replace(/\.md$/,"");
+  if(!m.art_id) m.art_id=id;
+  m.art_refs = m.art_refs || [];
+  $("#saveMsg").textContent=`Uploading ${files.length} reference image${files.length>1?"s":""}…`;
+  try{
+    for(const f of files){
+      const dataUrl=await shrinkToJpeg(f);
+      const rel=`refs/${id}-ref-${Date.now()}.jpg`;
+      await putFile(`books/${S.book}/${rel}`, dataUrl.split(",")[1], `p${String(m.page).padStart(2,"0")}: reference image`);
+      refCache[`${S.book}/${rel}`]=dataUrl; m.art_refs.push(rel);
+    }
+    m.art_status="needs-new"; m.checks.art=false; p.dirty=true;
+    renderEditor(); renderPreview();
+    await savePage(`p${String(m.page).padStart(2,"0")}: reference image added — on the art queue`);
+    toast("Reference saved. The page is on the art queue.");
+  }catch(e){ toast(`Upload failed: ${e.message}`); $("#saveMsg").textContent="Reference upload failed"; }
+}
+async function removeRef(i){
+  const p=S.cur, m=p.meta; const rel=(m.art_refs||[])[i]; if(!rel) return;
+  if(p.dirty){ toast("Save your changes first."); return; }
+  if(!confirm("Remove this reference image from the page? The file is deleted from the repo.")) return;
+  try{ await deleteFile(`books/${S.book}/${rel}`, `p${String(m.page).padStart(2,"0")}: remove reference image`); }catch(e){ if(e.status!==404){ toast(`Couldn't delete: ${e.message}`); return; } }
+  m.art_refs.splice(i,1); if(!m.art_refs.length) delete m.art_refs;
+  p.dirty=true; renderEditor(); await savePage(`p${String(m.page).padStart(2,"0")}: reference image removed`);
+}
+document.addEventListener("paste", e=>{
+  if(!S.cur || S.view!=="edit" || !$("#refDrop")) return;
+  if(["INPUT","TEXTAREA"].includes(document.activeElement?.tagName)) return;
+  const files=[...(e.clipboardData?.items||[])].filter(it=>it.kind==="file" && it.type.startsWith("image/")).map(it=>it.getAsFile());
+  if(files.length){ e.preventDefault(); uploadRefs(files); }
+});
 
 /* ============================ save / conflict ============================ */
 function commitMsg(p){
@@ -770,7 +861,7 @@ function artQueueHTML(){
   return `<div class="queue"><h3>🎨 Art queue — ${q.length} page${q.length>1?"s need":" needs"} new art</h3>
     <p class="mini">Ask Claude to "work the art queue", or make an image yourself and drop it on the page. <button class="ghost" id="copyQueue">Copy prompts</button></p>
     ${q.map(p=>`<div class="qi" data-path="${esc(p.path)}"><span class="qn">Page ${p.meta.page}</span><span class="qt"></span>
-      <span class="qp"><b>${esc(p.heading)}</b><br>${esc(p.artPrompt||"(no prompt)")}</span><button>Open</button></div>`).join("")}</div>`;
+      <span class="qp"><b>${esc(p.heading)}</b><br>${esc(p.artPrompt||"(no notes)")}${(p.meta.art_refs||[]).length?`<span class="qrefs">${p.meta.art_refs.map(r=>`<span data-ref="${esc(r)}"></span>`).join("")}</span><span class="mini">📷 ${p.meta.art_refs.length} reference image${p.meta.art_refs.length>1?"s":""}</span>`:""}</span><button>Open</button></div>`).join("")}</div>`;
 }
 function renderProgress(){
   const total=S.pages.length, st={draft:0,reviewed:0,approved:0};
@@ -790,8 +881,9 @@ function renderProgress(){
   document.querySelectorAll(".qi[data-path]").forEach(el=>{
     el.querySelector("button").onclick=()=>{ setView("edit"); openPage(S.pages.find(p=>p.path===el.dataset.path)); };
     const p=S.pages.find(x=>x.path===el.dataset.path); artUrl(p).then(u=>{ if(u) el.querySelector(".qt").style.backgroundImage=`url(${u})`; });
+    el.querySelectorAll("[data-ref]").forEach(sp=>refUrl(sp.dataset.ref).then(u=>{ if(u) sp.style.backgroundImage=`url(${u})`; }));
   });
-  $("#copyQueue")?.addEventListener("click",()=>{ const t=S.pages.filter(p=>p.meta.art_status==="needs-new").map(p=>`p${p.meta.page} ${p.heading}: ${p.artPrompt}`).join("\n"); navigator.clipboard?.writeText(t).then(()=>toast("Queue copied.")).catch(()=>toast("Couldn't copy.")); });
+  $("#copyQueue")?.addEventListener("click",()=>{ const t=S.pages.filter(p=>p.meta.art_status==="needs-new").map(p=>`p${p.meta.page} ${p.heading}: ${p.artPrompt}${(p.meta.art_refs||[]).length?` (+${p.meta.art_refs.length} reference image${p.meta.art_refs.length>1?"s":""})`:""}`).join("\n"); navigator.clipboard?.writeText(t).then(()=>toast("Queue copied.")).catch(()=>toast("Couldn't copy.")); });
   document.querySelectorAll(".ptable tr[data-path]").forEach(tr=>tr.onclick=()=>{ setView("edit"); openPage(S.pages.find(p=>p.path===tr.dataset.path)); });
   $("#tocBtn").onclick=saveToc;
 }
@@ -806,7 +898,7 @@ async function saveToc(){
     L.push(`| ${p.meta.page} | [[${p.path.split("/").pop().replace(/\.md$/,"")}]] | ${p.heading} | ${p.meta.template} | ${p.meta.status||"draft"} | ${5-miss.length}/5 | ${miss.join(", ")||"-"} |`);});
   const q=S.pages.filter(p=>p.meta.art_status==="needs-new");
   L.push("","## Art queue");
-  if(q.length) q.forEach(p=>L.push(`- [ ] p${p.meta.page} ${p.heading}: ${(p.artPrompt||"").replace(/\n/g," ")}`)); else L.push("(empty)");
+  if(q.length) q.forEach(p=>L.push(`- [ ] p${p.meta.page} ${p.heading}: ${(p.artPrompt||"").replace(/\n/g," ")}${(p.meta.art_refs||[]).length?` (refs: ${p.meta.art_refs.join(", ")})`:""}`)); else L.push("(empty)");
   L.push("",`_Updated ${today()}_`);
   const path=`books/${S.book}/TOC.md`; let sha;
   try{ sha=(await getMeta(path)).sha; }catch(e){}
